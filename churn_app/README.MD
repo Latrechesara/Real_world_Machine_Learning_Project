@@ -8,8 +8,6 @@ An interactive Machine Learning dashboard built with **Streamlit**, **Scikit-Lea
 
 
 
-An interactive Machine Learning dashboard built with **Streamlit**, **Scikit-Learn**, **SHAP**, and **Plotly** to analyze customer retention, perform EDA, and generate explainable churn predictions.
-
 
 ---
 
