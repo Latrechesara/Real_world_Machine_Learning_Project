@@ -1,3 +1,4 @@
+import re
 import shap
 import numpy as np
 import pandas as pd
@@ -8,21 +9,39 @@ from sklearn.compose import ColumnTransformer
 
 
 def _clean_feature_name(name: str) -> str:
-    for prefix in ("remainder__", "passthrough__", "num__", "cat__"):
-        if name.startswith(prefix):
-            name = name[len(prefix):]
-    return name
+    name = str(name)
+    prefixes = (
+        "remainder__",
+        "passthrough__",
+        "num__",
+        "cat__",
+        "cat_ohe__",
+        "cat_le__",
+        "ohe__",
+        "le__",
+    )
+    changed = True
+    while changed:
+        changed = False
+        for prefix in prefixes:
+            if name.startswith(prefix):
+                name = name[len(prefix):]
+                changed = True
+
+    name = name.replace("PaymentMethod_", "Payment: ")
+    name = name.replace("InternetService_", "Internet: ")
+    name = name.replace("Contract_", "Contract: ")
+    name = re.sub(r"([a-z])([A-Z])", r"\1 \2", name)
+    return name.strip()
 
 
 def _get_transformed_feature_names(preprocessor, input_features, n_features: int):
-    # 1. Try native scikit-learn API first
     try:
         names = preprocessor.get_feature_names_out(input_features)
         return [_clean_feature_name(str(n)) for n in names]
     except Exception:
         pass
 
-    # 2. Walk Pipeline / ColumnTransformer manually if a custom step blocks get_feature_names_out
     current_features = list(input_features) if input_features is not None else None
 
     if isinstance(preprocessor, Pipeline):
@@ -61,7 +80,6 @@ def _get_transformed_feature_names(preprocessor, input_features, n_features: int
         if len(names) == n_features:
             return [_clean_feature_name(str(n)) for n in names]
 
-    # 3. Last-resort fallback
     return [f"Feature {i}" for i in range(n_features)]
 
 
@@ -83,13 +101,12 @@ def get_cached_shap_explainer(_pipeline, bg_df):
     def predict_proba_transformed(x):
         return model.predict_proba(x)[:, 1]
 
-    explainer = shap.KernelExplainer(predict_proba_transformed, X_bg_transformed)
-    return explainer
+    return shap.KernelExplainer(predict_proba_transformed, X_bg_transformed)
 
 
 def plot_local_shap(pipeline, input_data, bg_df):
     """
-    Computes and renders the SHAP waterfall plot.
+    Computes and renders the SHAP waterfall plot using SHAP's default light theme.
     """
     explainer = get_cached_shap_explainer(pipeline, bg_df)
 
@@ -135,22 +152,10 @@ def plot_local_shap(pipeline, input_data, bg_df):
 
     plt.close("all")
     fig, ax = plt.subplots(figsize=(9, 5.5))
-    fig.patch.set_facecolor("#0e1626")
-    ax.set_facecolor("#131d31")
+    fig.patch.set_facecolor("#ffffff")
+    ax.set_facecolor("#ffffff")
 
     shap.plots.waterfall(explanation, max_display=10, show=False)
-
-    current_ax = plt.gca()
-    current_ax.set_facecolor("#131d31")
-
-    for text in current_ax.texts:
-        text.set_color("#ffffff")
-    for spine in current_ax.spines.values():
-        spine.set_color("#1e2c45")
-
-    current_ax.tick_params(axis="both", colors="#ffffff", labelsize=9)
-    current_ax.xaxis.label.set_color("#ffffff")
-    current_ax.yaxis.label.set_color("#ffffff")
 
     plt.tight_layout()
     return fig
